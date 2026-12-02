@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 
+/** The API's `MAX_PDF_PAGES`, put in by vite.config.ts at build time. */
+declare const __MAX_PDF_PAGES__: number;
+
 interface ImportMetaEnv {
   /** Which backend the app talks to: `http` (the job API) or `mock` (the default when unset; the production image builds with `http`). */
   readonly VITE_API?: 'mock' | 'http';

@@ -13,7 +13,8 @@ type Schemas = components['schemas'];
 
 /** Limits shown to the user. The server enforces them. */
 export const LIMITS = {
-  maxPages: 10,
+  /** The API's `MAX_PDF_PAGES` (vite.config.ts reads it; 10 is its default). */
+  maxPages: typeof __MAX_PDF_PAGES__ === 'number' ? __MAX_PDF_PAGES__ : 10,
   maxStructures: 20,
   maxUploadBytes: 100 * 1024 * 1024,
   /** Files per upload (the API's `max_upload_files`). */

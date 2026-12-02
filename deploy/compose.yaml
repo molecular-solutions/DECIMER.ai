@@ -787,6 +787,8 @@ services:
       args:
         # `http` is the real client; `mock` gives a UI demo on canned data.
         VITE_API: ${VITE_API:-http}
+        # The page picker keeps to the API's page limit: the same variable. Baked in at build time.
+        MAX_PDF_PAGES: ${MAX_PDF_PAGES:-10}
         # The browser's error reporting: the DSN of GlitchTip's `decimer-web` project, with THIS site's host
         # and /glitchtip/ in it (https://<public key>@decimer.ai/glitchtip/<project id>; the local stack:
         # http://<key>@127.0.0.1:8090/glitchtip/<id>), because the page's CSP lets it talk to its own origin only.

@@ -26,6 +26,9 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY web/ ./
 ARG VITE_API=http
 ENV VITE_API=${VITE_API}
+# The API's page limit, which the page picker keeps to (web/vite.config.ts). Baked in: rebuild to change it.
+ARG MAX_PDF_PAGES=10
+ENV MAX_PDF_PAGES=${MAX_PDF_PAGES}
 # Error reporting of the browser: the DSN of GlitchTip's web project through THIS site's own
 # origin (https://<key>@<host>/glitchtip/<project id>; the CSP allows no other), and the release it names. Empty
 # DSN: the build carries no error-reporting code (the import is behind this constant, so Vite drops it). A
