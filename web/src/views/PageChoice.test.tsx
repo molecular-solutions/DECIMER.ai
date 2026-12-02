@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core';
+import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ApiClient } from '../api/client';
@@ -33,7 +34,10 @@ function document12() {
 
 let controller: AppController | null = null;
 function Capture() {
-  controller = useController();
+  const current = useController();
+  useEffect(() => {
+    controller = current;
+  }, [current]);
   return null;
 }
 function Screen() {
