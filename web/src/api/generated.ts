@@ -545,6 +545,8 @@ export interface operations {
                 "multipart/form-data": {
                     /** @description One PDF, or one or more PNG, JPEG, WebP or HEIC images. A pasted image is one part. */
                     file: string[];
+                    /** @description Only for a PDF: the 1-based pages to process, as numbers and ranges such as `1-3,7,9-10`. At most `MAX_PDF_PAGES` pages. Without it the first `MAX_PDF_PAGES` pages are processed. */
+                    pages?: string;
                 };
             };
         };

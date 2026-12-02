@@ -13,8 +13,11 @@ import type {
 export interface ApiClient {
   /** How often the app polls `getJob`, in ms (2000 for the real API). */
   readonly pollIntervalMs: number;
-  /** `POST /api/jobs`: one PDF, or one or more images. */
-  createJob(files: File[], signal?: AbortSignal): Promise<CreateJobResponse>;
+  /**
+   * `POST /api/jobs`: one PDF, or one or more images. `pages` (1-based, PDF only) picks the pages to process; without
+   * it the API processes the first pages of the document, up to its limit.
+   */
+  createJob(files: File[], signal?: AbortSignal, pages?: readonly number[]): Promise<CreateJobResponse>;
   /** `GET /api/jobs/{id}` */
   getJob(id: string, signal?: AbortSignal): Promise<Job>;
   /**

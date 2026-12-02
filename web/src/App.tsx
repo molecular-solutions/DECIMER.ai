@@ -39,7 +39,7 @@ export function App() {
   // No silent loss of work: leaving the tab with edits or checks asks first, and a file dropped
   // outside a drop zone cannot navigate the tab away from the results.
   useUnloadGuard(hasWork(state.edits));
-  useStrayDropGuard(state.phase !== 'empty');
+  useStrayDropGuard(state.phase !== 'empty' || state.pending !== null);
 
   // A new page: top of the page, focus on its main region (a hash route does not move focus by itself).
   const firstRoute = useRef(true);

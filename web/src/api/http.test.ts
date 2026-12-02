@@ -81,6 +81,20 @@ describe('createJob', () => {
     expect(init.signal).toBe(controller.signal);
   });
 
+  test('a page selection goes in a `pages` text part, before the file, as ranges', async () => {
+    const { api, fetchMock } = clientWith(() => json(wireJob(), { status: 202 }));
+    await api.createJob([new File(['x'], 'paper.pdf', { type: 'application/pdf' })], undefined, [1, 2, 3, 7, 9, 10]);
+    const form = call(fetchMock).init.body as FormData;
+    expect(form.get('pages')).toBe('1-3,7,9-10');
+    expect([...form.keys()]).toEqual(['pages', 'file']);
+  });
+
+  test('without a selection there is no `pages` part', async () => {
+    const { api, fetchMock } = clientWith(() => json(wireJob(), { status: 202 }));
+    await api.createJob([new File(['x'], 'paper.pdf')], undefined, []);
+    expect([...(call(fetchMock).init.body as FormData).keys()]).toEqual(['file']);
+  });
+
   test('a base URL goes in front of every path', async () => {
     const { api, fetchMock } = clientWith(() => json(wireJob(), { status: 202 }), 'https://decimer.example/');
     await api.createJob([new File(['x'], 'a.png')]);

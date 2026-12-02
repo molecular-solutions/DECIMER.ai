@@ -1,0 +1,362 @@
+/*
+ * After a PDF is dropped: "Continue with all pages" or "Select pages" (.dc-choice), and the picker the second opens
+ * (.dc-picker). The same porcelain as the drop zone: the lightest cream, an inset highlight, a soft drop, copper for
+ * what is chosen and garnet for what is hovered.
+ */
+
+.dc-choice,
+.dc-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(774px, 100%);
+  padding: 36px 40px 28px;
+  border-radius: 36px;
+  background: var(--dc-tile);
+  text-align: center;
+  box-shadow:
+    inset 2px 2px 4px rgb(255 255 255 / 0.9),
+    inset -3px -3px 8px rgb(118 41 8 / 0.07),
+    0 1px 2px rgb(30 50 38 / 0.1),
+    0 18px 40px -12px rgb(30 50 38 / 0.24);
+}
+
+.dc-picker {
+  width: min(960px, 100%);
+  align-items: stretch;
+  text-align: left;
+  padding: 32px 36px 24px;
+}
+
+.dc-picker__head {
+  text-align: center;
+}
+
+/* The file, in the measuring lines' mono. */
+.dc-choice__file {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dc-copper-ink);
+  font: 400 0.75rem/1.5 var(--dc-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-choice__title {
+  margin: 8px 0 0;
+  font: 400 1.5rem/1.2 var(--dc-font-display);
+  letter-spacing: -0.01em;
+}
+
+.dc-choice__hint {
+  max-width: 52ch;
+  margin: 8px 0 0;
+  color: var(--dc-muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.dc-choice .dc-callout {
+  max-width: 52ch;
+}
+
+.dc-choice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px 16px;
+  margin-top: 28px;
+}
+
+.dc-choice__button {
+  min-height: 52px;
+  font-size: 1rem;
+}
+
+.dc-choice__button:has(> .dc-pill__icon) {
+  padding-right: 7px;
+  padding-left: 26px;
+  gap: 16px;
+}
+
+.dc-choice__button .dc-pill__icon {
+  width: 38px;
+  height: 38px;
+}
+
+.dc-choice__button:not(:has(> .dc-pill__icon)) {
+  padding: 0 28px;
+}
+
+/* A text button, like the links of the page: underlined in copper, garnet when hovered. */
+.dc-choice__other,
+.dc-picker__clear {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--dc-link);
+  font: 400 0.875rem/1.4 var(--dc-font-ui);
+  text-decoration: underline;
+  text-decoration-color: var(--dc-copper);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.dc-choice__other {
+  margin-top: 20px;
+}
+
+.dc-choice__other:hover,
+.dc-picker__clear:hover:not(:disabled) {
+  color: var(--dc-link-hover);
+  text-decoration-color: var(--dc-garnet);
+  text-decoration-thickness: 2px;
+}
+
+.dc-picker__clear:disabled {
+  color: var(--dc-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+/* The field and its Apply pill, the message under both. */
+.dc-picker__range {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 24px;
+}
+
+.dc-picker__label {
+  color: var(--dc-ink-2);
+  font: 400 0.75rem/1.5 var(--dc-font-mono);
+}
+
+.dc-picker__field {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--dc-line-strong);
+  border-radius: 999px;
+  background: var(--dc-egg);
+  color: var(--dc-ink);
+  font: 400 0.9375rem/1 var(--dc-font-mono);
+}
+
+.dc-picker__field:hover {
+  border-color: var(--dc-garnet);
+}
+
+.dc-picker__field[aria-invalid='true'] {
+  border-color: var(--dc-garnet);
+  background: var(--dc-not-sure);
+}
+
+.dc-picker__message {
+  grid-column: 2 / -1;
+  min-height: 1.4em;
+  margin: 0;
+  padding: 0 18px;
+  color: var(--dc-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.dc-picker__message[data-problem='true'] {
+  color: var(--dc-not-sure-ink);
+}
+
+.dc-picker__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.dc-picker__count {
+  margin: 0;
+  color: var(--dc-ink-2);
+  font: 400 0.8125rem/1.5 var(--dc-font-mono);
+}
+
+.dc-picker__count[data-full='true'] {
+  color: var(--dc-copper-ink);
+}
+
+/* The pages: a grid that scrolls inside the card, so the buttons under it stay in reach however long the document. */
+.dc-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 14px;
+  max-height: min(52vh, 460px);
+  margin: 10px 0 0;
+  padding: 12px;
+  overflow-y: auto;
+  border-radius: 22px;
+  background: var(--dc-page);
+  list-style: none;
+}
+
+.dc-picker__grid li {
+  min-width: 0;
+}
+
+.dc-thumb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--dc-line);
+  border-radius: 18px;
+  background: var(--dc-tile);
+  color: var(--dc-ink);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+/* Hover is garnet, as on the drop zone and the tiles. */
+.dc-thumb:hover {
+  border-color: var(--dc-garnet);
+}
+
+.dc-thumb[aria-pressed='true'] {
+  border-color: var(--dc-copper);
+  background: var(--dc-egg);
+  box-shadow: 0 0 0 1px var(--dc-copper);
+}
+
+/* The limit is reached: the pages that are off say so, and still answer a click with the reason. */
+.dc-thumb[data-locked='true'] {
+  opacity: 0.55;
+}
+
+/* A page is white by nature, on any ground. */
+.dc-thumb__page {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 0.77;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--dc-white);
+  box-shadow: 0 0 0 1px var(--dc-line);
+}
+
+.dc-thumb__canvas {
+  display: none;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.dc-thumb__page[data-state='drawn'] .dc-thumb__canvas {
+  display: block;
+}
+
+.dc-thumb__missing {
+  padding: 4px;
+  color: var(--dc-muted);
+  font-size: 0.6875rem;
+  font-style: italic;
+  line-height: 1.3;
+}
+
+.dc-thumb__no {
+  color: var(--dc-ink-2);
+  font: 400 0.75rem/1.5 var(--dc-font-mono);
+}
+
+.dc-thumb[aria-pressed='true'] .dc-thumb__no {
+  color: var(--dc-copper-ink);
+}
+
+/* The round copper mark of a chosen page, as the pills' icon circle. */
+.dc-thumb__mark {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--dc-copper);
+  color: var(--dc-tile);
+  box-shadow: var(--dc-porcelain-icon);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.15s ease,
+    transform 0.2s var(--dc-ease);
+}
+
+.dc-thumb[aria-pressed='true'] .dc-thumb__mark {
+  opacity: 1;
+  transform: none;
+}
+
+.dc-picker__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+@media (max-width: 640px) {
+  .dc-choice,
+  .dc-picker {
+    padding: 28px 18px 22px;
+    border-radius: 28px;
+  }
+
+  .dc-choice__actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .dc-choice__button {
+    justify-content: center;
+  }
+
+  .dc-picker__range {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .dc-picker__label {
+    grid-column: 1 / -1;
+  }
+
+  .dc-picker__message {
+    grid-column: 1 / -1;
+    padding: 0 4px;
+  }
+
+  .dc-picker__grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 10px;
+    padding: 8px;
+  }
+
+  .dc-picker__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .dc-picker__actions .dc-pill {
+    justify-content: center;
+  }
+}

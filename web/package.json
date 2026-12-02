@@ -30,6 +30,7 @@
     "ketcher-core": "3.18.0",
     "ketcher-react": "3.18.0",
     "ketcher-standalone": "3.18.0",
+    "pdfjs-dist": "5.4.149",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-dropzone": "20.1.4"

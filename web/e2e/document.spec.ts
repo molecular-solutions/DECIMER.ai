@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './returning';
 import { HTTP_API_PORT } from '../playwright.config';
 import { apiError, fakeApi, JOB_ID, wireJob } from './fakeApi';
-import { fixtureImage, fixturePdf, horizontalOverflow, watchProblems } from './helpers';
+import { fixtureImage, fixturePdf, horizontalOverflow, uploadPdf, watchProblems } from './helpers';
 
 // "Display uploaded document": the toggle of the earlier Laravel version of decimer.ai that shows the pages of the upload.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -35,7 +35,7 @@ for (const size of SIZES) {
     });
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto('./?mockStepMs=150');
-    await page.locator('input[type=file]').setInputFiles(fixturePdf());
+    await uploadPdf(page, fixturePdf());
     await page.getByRole('list', { name: 'Recognised structures' }).waitFor({ timeout: 40_000 });
     await page.locator('.dc-grid[data-arriving="false"]').waitFor({ timeout: 15_000 });
 
@@ -97,7 +97,7 @@ for (const size of SIZES) {
 test('a PDF with no structures still offers the uploaded document, so one can see why', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./?mockStepMs=150');
-  await page.locator('input[type=file]').setInputFiles(fixturePdf('empty.pdf'));
+  await uploadPdf(page, fixturePdf('empty.pdf'));
   await expect(page.getByRole('heading', { level: 1, name: 'No structures were detected' })).toBeVisible({ timeout: 30_000 });
   const toggle = page.getByRole('button', { name: 'Display uploaded document' });
   await toggle.click();
@@ -144,7 +144,7 @@ test.describe('against the job API (VITE_API=http)', () => {
       return false;
     });
     await page.goto('./');
-    await page.locator('input[type=file]').setInputFiles(fixturePdf());
+    await uploadPdf(page, fixturePdf());
     await expect(page.getByRole('list', { name: 'Recognised structures' })).toBeVisible({ timeout: 30_000 });
     const pagePaths = () => seen.requests.filter((r) => r.path.includes('/media/page-')).map((r) => r.path);
     expect(pagePaths()).toEqual([]); // shut: nothing fetched

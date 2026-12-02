@@ -12,6 +12,7 @@ import {
   type ValidateResponse,
 } from './contract';
 import type { components } from './generated';
+import { formatPageSelection } from '../upload/pageSelection';
 import { parseJob, parseValidate } from './normalise';
 
 /** The codes the API's error shape can carry (the schema's `ErrorCode`). The two others of `ApiErrorCode` are the client's own. */
@@ -216,8 +217,10 @@ export class HttpApiClient implements ApiClient {
     });
   }
 
-  async createJob(files: File[], signal?: AbortSignal): Promise<CreateJobResponse> {
+  async createJob(files: File[], signal?: AbortSignal, pages?: readonly number[]): Promise<CreateJobResponse> {
     const form = new FormData();
+    // The text field goes first: the server reads the form in order and need not hold on to it while the files arrive.
+    if (pages && pages.length > 0) form.append('pages', formatPageSelection(pages));
     for (const file of files) form.append('file', file, file.name);
     // No Content-Type: the browser writes it, with the multipart boundary.
     const response = await this.send('/api/jobs', { method: 'POST', body: form, signal });

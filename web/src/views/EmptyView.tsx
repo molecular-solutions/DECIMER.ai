@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { HeroLogo, shouldPlayIntro } from '../brand/HeroLogo';
 import { strings } from '../strings';
 import { useAppState, useController } from '../state/react';
+import { PageChoice } from './PageChoice';
 import { UploadZone } from './UploadZone';
 
 export function EmptyView() {
-  const { problem } = useAppState();
+  const { problem, pending } = useAppState();
   const controller = useController();
   // Decided once per visit of this screen. The animation has the tagline in it, so the text is kept for
   // assistive technology only while it plays.
@@ -18,7 +19,11 @@ export function EmptyView() {
         </h1>
         <p className={intro ? 'dc-sr' : 'dc-tagline'}>{strings.tagline}</p>
       </div>
-      <UploadZone onFiles={(files) => void controller.submit(files)} problem={problem} />
+      {pending ? (
+        <PageChoice file={pending.file} />
+      ) : (
+        <UploadZone onFiles={(files) => void controller.submit(files)} problem={problem} />
+      )}
     </main>
   );
 }

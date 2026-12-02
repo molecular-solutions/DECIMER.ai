@@ -12,6 +12,8 @@ import {
 
 export type Action =
   | { type: 'submit'; sources: SourceFile[]; at: number }
+  | { type: 'pdfChosen'; file: File }
+  | { type: 'pdfDropped' }
   | { type: 'jobCreated'; id: string }
   | { type: 'rejected'; problem: Problem }
   | { type: 'jobUpdated'; job: Job }
@@ -49,6 +51,13 @@ export function reducer(state: State, action: Action): State {
         sources: action.sources,
         startedAt: action.at,
       };
+
+    // A PDF waits for the choice of pages. Only the empty screen has one; any problem from the last try is gone.
+    case 'pdfChosen':
+      return state.phase === 'empty' ? { ...state, problem: null, pending: { file: action.file } } : state;
+
+    case 'pdfDropped':
+      return state.pending ? { ...state, pending: null } : state;
 
     case 'jobCreated':
       return state.phase === 'working' && state.jobId === null ? { ...state, jobId: action.id } : state;

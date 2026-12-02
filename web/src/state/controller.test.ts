@@ -98,6 +98,7 @@ test('a valid upload goes through working to results and then stops polling', as
 test('what was uploaded is kept as a PDF or as images, which decides what its pages and limits mean', async () => {
   const first = make(fakeApi());
   await first.controller.submit([new File(['x'], 'paper.pdf', { type: 'application/pdf' })]);
+  await first.controller.readAllPages();
   expect(first.controller.store.getState().sources.map((s) => s.kind)).toEqual(['pdf']);
   const second = make(fakeApi());
   await second.controller.submit([png('a.png'), png('b.jpeg')]);
@@ -888,4 +889,87 @@ test('starting over, or leaving the page, aborts the request in flight and the w
   expect(signals.at(-1)?.aborted).toBe(true);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(second.calls()).toBe(1);
+});
+
+// ---- a PDF waits for the choice of pages -----------------------------------------------------
+
+const pdfFile = () => new File(['x'], 'paper.pdf', { type: 'application/pdf' });
+
+test('a PDF waits for the choice of pages: nothing is sent, and the screen stays the empty one', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  await controller.submit([pdfFile()]);
+  const state = controller.store.getState();
+  expect(state.phase).toBe('empty');
+  expect(state.pending?.file.name).toBe('paper.pdf');
+  expect(api.calls.createJob).toHaveLength(0);
+});
+
+test('images do not wait: they start at once', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  await controller.submit([png()]);
+  expect(controller.store.getState().pending).toBeNull();
+  expect(api.calls.createJob).toHaveLength(1);
+});
+
+test('"all pages" sends the PDF as it is, with no selection', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  const file = pdfFile();
+  await controller.submit([file]);
+  await controller.readAllPages();
+  expect(api.calls.createJob).toHaveLength(1);
+  expect(api.calls.createJob[0]).toHaveLength(2); // the files and the signal, nothing else
+  expect(api.calls.createJob[0]![0]).toEqual([file]);
+  const state = controller.store.getState();
+  expect(state.phase).toBe('working');
+  expect(state.pending).toBeNull();
+});
+
+test('a selection is sent with the PDF', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  const file = pdfFile();
+  await controller.submit([file]);
+  await controller.readPages([2, 3, 9]);
+  expect(api.calls.createJob[0]![0]).toEqual([file]);
+  expect(api.calls.createJob[0]![2]).toEqual([2, 3, 9]);
+  expect(controller.store.getState().phase).toBe('working');
+});
+
+test('an empty selection, or one over the page limit, is not sent', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  await controller.submit([pdfFile()]);
+  await controller.readPages([]);
+  await controller.readPages(Array.from({ length: 11 }, (_, i) => i + 1));
+  expect(api.calls.createJob).toHaveLength(0);
+  expect(controller.store.getState().pending).not.toBeNull();
+});
+
+test('nothing waits, nothing is sent: the choices do nothing without a PDF', async () => {
+  const api = fakeApi();
+  const { controller } = make(api);
+  await controller.readAllPages();
+  await controller.readPages([1]);
+  expect(api.calls.createJob).toHaveLength(0);
+});
+
+test('choosing another file leaves the waiting PDF', async () => {
+  const { controller } = make(fakeApi());
+  await controller.submit([pdfFile()]);
+  controller.discardPending();
+  expect(controller.store.getState().pending).toBeNull();
+});
+
+test('a refusal of the PDF with a selection returns to the empty screen with the reason, and nothing waits', async () => {
+  const api = fakeApi({ createJob: async () => { throw new ApiError(400, 'invalid_request', 'The page selection is not valid.'); } });
+  const { controller } = make(api);
+  await controller.submit([pdfFile()]);
+  await controller.readPages([1]);
+  const state = controller.store.getState();
+  expect(state.phase).toBe('empty');
+  expect(state.pending).toBeNull();
+  expect(state.problem).toMatchObject({ kind: 'api', code: 'invalid_request' });
 });

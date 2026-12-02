@@ -5,6 +5,7 @@ import {
   editorPanel,
   fixtureImage,
   fixturePdf,
+  uploadPdf,
   downloadButton,
   horizontalOverflow,
   waitForEditor,
@@ -163,13 +164,13 @@ test('the working view says what to expect for this upload: an image is quick, a
   await expect(page.getByText(/PDF/)).toHaveCount(0);
 
   await page.goto(SLOW);
-  await page.locator('input[type=file]').setInputFiles(fixturePdf());
+  await uploadPdf(page, fixturePdf());
   await expect(page.getByText('10 pages can take a minute or more.')).toBeVisible();
 });
 
 test('limits and edge states: truncation warning, no structures, a failed job', async ({ page }) => {
   await page.goto(FAST);
-  await page.locator('input[type=file]').setInputFiles(fixturePdf('truncated.pdf'));
+  await uploadPdf(page, fixturePdf('truncated.pdf'));
   await waitForResults(page);
   await expect(page.getByRole('note')).toContainText('3 more structures were found. Only the first 20 are shown.');
   await expect(page.getByRole('note')).toContainText('This document has 14 pages. Only the first 10 were processed.');

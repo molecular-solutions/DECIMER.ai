@@ -43,6 +43,8 @@ async function mountResults(file = new File(['x'], 'a.png', { type: 'image/png' 
   if (!c) throw new Error('no controller');
   await act(async () => {
     await c.submit([file]);
+    // A PDF waits for the choice of pages: all of them here.
+    if (file.name.endsWith('.pdf')) await c.readAllPages();
   });
   await vi.waitFor(() => expect(c.store.getState().phase).toBe('results'), { timeout: 3000 });
   await act(async () => {});

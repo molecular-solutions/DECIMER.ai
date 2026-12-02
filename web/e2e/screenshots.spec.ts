@@ -10,6 +10,7 @@ const PDF = fixturePdf('zou2024_penicillium_shentong.pdf');
 async function results(page: Page, file: Parameters<typeof fixtureImage>[0] | 'pdf' | 'truncated.pdf' = 'pdf') {
   const upload = file === 'pdf' ? PDF : file === 'truncated.pdf' ? fixturePdf(file) : fixtureImage(file);
   await page.locator('input[type=file]').setInputFiles(upload);
+  if (file === 'pdf' || file === 'truncated.pdf') await page.getByRole('button', { name: 'Continue with all pages' }).click();
   await page.getByRole('list', { name: 'Recognised structures' }).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1800); // arrival animation
 }

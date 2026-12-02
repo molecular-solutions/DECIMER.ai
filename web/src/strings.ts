@@ -80,6 +80,46 @@ export const strings = {
     confirmNewGo: 'Start new upload',
   },
 
+  /** What a PDF is asked after it is chosen: all its pages, or a selection (views/PageChoice.tsx). */
+  pageChoice: {
+    heading: 'Which pages should we read?',
+    /** Under the heading: the file, as the drop zone's measuring lines print it. */
+    file: (name: string, size: string, pages: number | null) =>
+      [name, size, pages === null ? null : `${pages} ${plural(pages, 'page', 'pages')}`].filter(Boolean).join(' · '),
+    /** What "all pages" means, once the page count is known (and while it is not). */
+    allHint: (pages: number | null) =>
+      pages !== null && pages <= LIMITS.maxPages
+        ? `All ${pages} ${plural(pages, 'page', 'pages')} will be read.`
+        : `The first ${LIMITS.maxPages} pages will be read. Select pages to choose up to ${LIMITS.maxPages} from anywhere in the document.`,
+    all: 'Continue with all pages',
+    select: 'Select pages',
+    other: 'Choose a different file',
+    previewing: 'Opening the document…',
+    previewPassword: 'This PDF is password-protected, so its pages cannot be shown. Remove the protection and upload it again.',
+    previewDamaged: 'The pages of this PDF cannot be shown here. You can still continue with all pages.',
+
+    pickerHeading: 'Select pages',
+    pickerLead: `Choose up to ${LIMITS.maxPages} pages: tap pages below, or type them.`,
+    rangeLabel: 'Pages',
+    rangePlaceholder: 'e.g. 1-3, 7, 9-10',
+    rangeApply: 'Apply',
+    rangeHint: (total: number) => `The document has ${total} ${plural(total, 'page', 'pages')}.`,
+    rangeErrors: {
+      empty: 'Type some page numbers, such as 1-3, 7.',
+      syntax: (part: string) => `“${part}” is not a page or a range. Use numbers and ranges such as 1-3, 7.`,
+      outside: (page: number, total: number) => `Page ${page} does not exist: the document has ${total} ${plural(total, 'page', 'pages')}.`,
+      tooMany: (max: number) => `You can select up to ${max} pages at a time.`,
+    },
+    limitReached: (max: number) => `You can select up to ${max} pages at a time. Deselect a page to choose another.`,
+    count: (n: number, max: number) => `${n} of ${max} pages selected`,
+    clear: 'Clear selection',
+    pagesLabel: 'Pages of the document',
+    pageName: (page: number) => `Page ${page}`,
+    back: 'Back',
+    continue: (n: number) => (n === 0 ? 'Select at least one page' : `Continue with ${n} ${plural(n, 'page', 'pages')}`),
+    previewMissing: 'Preview unavailable',
+  },
+
   upload: {
     title: 'Drop a PDF or image',
     /** "or paste ⌘V" on a Mac, "or paste Ctrl+V" elsewhere; pasting an image starts the job at once. */

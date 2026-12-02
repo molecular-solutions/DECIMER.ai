@@ -18,6 +18,11 @@ export type Problem =
  */
 export type Failure = { kind: 'job'; message: string | null } | { kind: 'connection' } | { kind: 'expired' };
 
+/** A PDF the user has dropped and not yet started: the screen asks which of its pages to read. */
+export interface PendingPdf {
+  file: File;
+}
+
 export interface SourceFile {
   name: string;
   size: number;
@@ -53,6 +58,8 @@ export interface State {
   /** Shown on the empty screen: why the last upload was refused. */
   problem: Problem | null;
   failure: Failure | null;
+  /** Shown on the empty screen: the PDF that waits for the choice of pages (all, or a selection). */
+  pending: PendingPdf | null;
   sources: SourceFile[];
   startedAt: number | null;
   jobId: string | null;
@@ -80,6 +87,7 @@ export const initialState: State = {
   phase: 'empty',
   problem: null,
   failure: null,
+  pending: null,
   sources: [],
   startedAt: null,
   jobId: null,

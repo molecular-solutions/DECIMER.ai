@@ -29,6 +29,15 @@ export function fixturePdf(name = 'paper.pdf') {
   return { name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') };
 }
 
+/**
+ * Uploads a PDF and takes the first choice the page offers, "Continue with all pages" (a PDF now asks which pages to
+ * read before anything is sent).
+ */
+export async function uploadPdf(page: Page, pdf: ReturnType<typeof fixturePdf>) {
+  await page.locator('input[type=file]').setInputFiles(pdf);
+  await page.getByRole('button', { name: 'Continue with all pages' }).click();
+}
+
 /** Number of horizontal pixels the page overflows by (0 means no sideways scroll). */
 export function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

@@ -1,6 +1,7 @@
 import type { ApiClient } from '../api/client';
 import {
   ApiError,
+  LIMITS,
   isTerminal,
   type ExportFormat,
 } from '../api/contract';
@@ -121,7 +122,11 @@ export class AppController {
 
   // ---- upload and polling -------------------------------------------------
 
-  /** Called by the drop zone, the file picker and the paste handler. Only the empty screen can start a job. */
+  /**
+   * Called by the drop zone, the file picker and the paste handler. Only the empty screen can start a job. Images
+   * start at once. A PDF waits first: the screen asks whether to read all its pages or a selection (`readAllPages`,
+   * `readPages`), so nothing is sent before the user has chosen.
+   */
   async submit(files: File[]): Promise<void> {
     if (this.store.getState().phase !== 'empty') return;
     const selection = checkSelection(files);
@@ -129,13 +134,42 @@ export class AppController {
       this.store.dispatch({ type: 'rejected', problem: { kind: 'selection', error: selection.error } });
       return;
     }
+    const [first] = selection.files;
+    if (selection.kind === 'pdf' && first) {
+      this.store.dispatch({ type: 'pdfChosen', file: first });
+      return;
+    }
+    await this.start(selection.files);
+  }
+
+  /** The waiting PDF, read from its first page (the API's page limit applies). */
+  async readAllPages(): Promise<void> {
+    const file = this.store.getState().pending?.file;
+    if (file) await this.start([file]);
+  }
+
+  /** The waiting PDF, read from `pages` only (1-based, at most the API's page limit). */
+  async readPages(pages: readonly number[]): Promise<void> {
+    const file = this.store.getState().pending?.file;
+    if (!file) return;
+    if (pages.length === 0 || pages.length > LIMITS.maxPages) return;
+    await this.start([file], pages);
+  }
+
+  /** Leaves the waiting PDF: back to the drop zone. */
+  discardPending(): void {
+    this.store.dispatch({ type: 'pdfDropped' });
+  }
+
+  private async start(files: File[], pages?: readonly number[]): Promise<void> {
+    if (this.store.getState().phase !== 'empty') return;
 
     const generation = ++this.generation;
     const abort = new AbortController();
     this.submitAbort = abort;
-    this.store.dispatch({ type: 'submit', sources: selection.files.map(toSource), at: this.now() });
+    this.store.dispatch({ type: 'submit', sources: files.map(toSource), at: this.now() });
     try {
-      const { id } = await this.api.createJob(selection.files, abort.signal);
+      const { id } = await (pages ? this.api.createJob(files, abort.signal, pages) : this.api.createJob(files, abort.signal));
       if (generation !== this.generation) return;
       this.store.dispatch({ type: 'jobCreated', id });
       void this.poll(id, generation);
