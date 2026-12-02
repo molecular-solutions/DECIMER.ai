@@ -18,7 +18,7 @@ import asyncio
 import contextlib
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -104,17 +104,27 @@ class RemoteIngest:
     async def ping(self) -> bool:
         return await wire.ping(self._host, self._port)
 
-    async def __call__(self, uploads: list[Upload], job_dir: Path) -> Ingested:
+    async def __call__(
+        self, uploads: list[Upload], job_dir: Path, pages: Sequence[int] | None = None
+    ) -> Ingested:
         kinds = classify(uploads, self._limits)  # refuse garbage without a connection
         try:
             async with asyncio.timeout(self._deadline):
-                return await self._exchange(uploads, kinds[0] is FileKind.PDF, job_dir / "input")
+                return await self._exchange(
+                    uploads, kinds[0] is FileKind.PDF, job_dir / "input", pages
+                )
         except TimeoutError as error:
             raise _unavailable("did not answer in time") from error
         except (OSError, wire.FrameError, asyncio.IncompleteReadError) as error:
             raise _unavailable(f"the connection failed ({type(error).__name__})") from error
 
-    async def _exchange(self, uploads: list[Upload], is_pdf: bool, input_dir: Path) -> Ingested:
+    async def _exchange(
+        self,
+        uploads: list[Upload],
+        is_pdf: bool,
+        input_dir: Path,
+        pages: Sequence[int] | None = None,
+    ) -> Ingested:
         reader, writer = await _connect(self._host, self._port)
         try:
             sizes = [await asyncio.to_thread(_size, upload.data) for upload in uploads]
@@ -122,7 +132,10 @@ class RemoteIngest:
                 {"name": upload.name[:NAME_CHARS], "size": size}
                 for upload, size in zip(uploads, sizes, strict=True)
             ]
-            await wire.write_frame(writer, {"op": "ingest", "files": announce})
+            request: dict[str, Any] = {"op": "ingest", "files": announce}
+            if pages is not None:
+                request["pages"] = list(pages)
+            await wire.write_frame(writer, request)
             # If the sidecar answers before it has the whole body (it is busy and discards it), the
             # answer is already waiting: a reset while sending is not the end of the exchange.
             with contextlib.suppress(ConnectionError):
@@ -131,7 +144,9 @@ class RemoteIngest:
             reply = await wire.read_frame(reader)
             if "error" in reply:
                 raise api_error(reply["error"])
-            return await self._receive(reply.get("ok"), len(uploads), is_pdf, reader, input_dir)
+            return await self._receive(
+                reply.get("ok"), len(uploads), is_pdf, reader, input_dir, pages is not None
+            )
         finally:
             await _close(writer)
 
@@ -142,9 +157,10 @@ class RemoteIngest:
         is_pdf: bool,
         reader: asyncio.StreamReader,
         input_dir: Path,
+        selected: bool = False,
     ) -> Ingested:
         try:
-            ingested, files = self._checked(ok, uploaded, is_pdf)
+            ingested, files = self._checked(ok, uploaded, is_pdf, selected)
         except (KeyError, TypeError, ValueError, AttributeError) as error:
             raise _unavailable(f"sent an answer that does not fit ({error!r})") from error
         await asyncio.to_thread(input_dir.mkdir, parents=True, exist_ok=False)
@@ -154,7 +170,7 @@ class RemoteIngest:
         return ingested
 
     def _checked(
-        self, ok: Any, uploaded: int, is_pdf: bool
+        self, ok: Any, uploaded: int, is_pdf: bool, selected: bool = False
     ) -> tuple[Ingested, list[tuple[str, int]]]:
         """The answer as the api will use it, or `ValueError` if it cannot be true."""
         pages, processed, truncated = ok["pages"], ok["pages_processed"], ok["truncated"]
@@ -166,7 +182,8 @@ class RemoteIngest:
             if names != ["document.pdf"]:
                 raise ValueError("file names")
             limit = min(pages, self._limits.max_pdf_pages)
-            if not 1 <= processed <= limit or truncated != (processed < pages):
+            # A client's own selection is never "truncated": it chose to leave pages out.
+            if not 1 <= processed <= limit or truncated != (processed < pages and not selected):
                 raise ValueError("pages")
         elif names != [f"{n:04d}.png" for n in range(1, uploaded + 1)]:
             raise ValueError("file names")

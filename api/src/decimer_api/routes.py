@@ -23,7 +23,7 @@ from .media import resolve_media
 from .models import Job, JobStatus, JobView, is_valid_job_id, new_job_id
 from .settings import Settings
 from .store import Admission, Reservation
-from .uploads import FileKind, Upload, classify
+from .uploads import FileKind, Upload, classify, parse_page_selection
 from .usage import kind_of
 
 log = logging.getLogger("decimer_api")
@@ -33,7 +33,8 @@ router = APIRouter(prefix="/api")
 # Multipart framing (boundaries, headers) on top of the files themselves.
 FRAMING_SLACK_BYTES = 64 * 1024
 FILE_FIELD = "file"
-MAX_FORM_FIELDS = 2  # the client sends files only; a couple of stray fields are tolerated
+PAGES_FIELD = "pages"  # optional: the pages of a PDF to process, e.g. "1-3,7"
+MAX_FORM_FIELDS = 2  # the files, the page selection, and a stray field are tolerated
 IMAGE_PNG = "image/png"
 # Peers already reported for sending X-Forwarded-For without being trusted (bounded).
 WARNED_PEERS_MAX = 32
@@ -64,7 +65,13 @@ CREATE_JOB_BODY: dict[str, Any] = {
                             "items": {"type": "string", "format": "binary"},
                             "description": "One PDF, or one or more PNG, JPEG, WebP or HEIC "
                             "images. A pasted image is one part.",
-                        }
+                        },
+                        PAGES_FIELD: {
+                            "type": "string",
+                            "description": "Only for a PDF: the 1-based pages to process, as "
+                            "numbers and ranges such as `1-3,7,9-10`. At most `MAX_PDF_PAGES` "
+                            "pages. Without it the first `MAX_PDF_PAGES` pages are processed.",
+                        },
                     },
                 }
             }
@@ -101,6 +108,14 @@ async def _limited(stream: AsyncGenerator[bytes, None], limit: int) -> AsyncGene
 
 def _too_large_message(limit: int) -> str:
     return f"The upload is too large. The limit is {limit // (1024 * 1024)} MB in total."
+
+
+def _text_field(form: FormData, name: str) -> str | None:
+    """The one text value sent under `name`, or None. A file part under that name is no value."""
+    for key, value in form.multi_items():
+        if key == name and isinstance(value, str):
+            return value
+    return None
 
 
 async def _read_form(request: Request, settings: Settings) -> FormData:
@@ -204,10 +219,18 @@ async def create_job(request: Request, response: Response) -> JobView:
             raise ApiError(413, "too_large", _too_large_message(settings.max_upload_bytes))
         uploads = [Upload(name=part.filename or "", data=part.file) for part in parts]
         kinds = classify(uploads, deps.limits)  # cheap refusals first, before waiting for a slot
+        selection = parse_page_selection(_text_field(form, PAGES_FIELD), deps.limits)
+        if selection is not None and kinds[0] is not FileKind.PDF:
+            raise ApiError(
+                400, "invalid_request", "Pages can only be selected in a PDF, not in images."
+            )
 
         try:
             async with deps.gate.slot(client_hash, settings.ingest_wait_seconds):
-                ingested = await deps.ingest(uploads, job_dir)
+                if selection is None:
+                    ingested = await deps.ingest(uploads, job_dir)
+                else:
+                    ingested = await deps.ingest(uploads, job_dir, selection)
         except IngestBusy as error:
             raise ApiError(
                 503,

@@ -85,6 +85,56 @@ class Ingested:
     warnings: list[JobWarning] = field(default_factory=list)
 
 
+PAGES_FIELD_MAX_CHARS = 512
+
+
+def parse_page_selection(text: str | None, limits: Limits) -> tuple[int, ...] | None:
+    """The pages a client picked, as sorted, distinct 0-based indices; None when it picked none
+    (every page, up to the limit). The text is a list of 1-based pages and ranges, "1-3,7,9-10".
+
+    Pure text handling, so the API process may do it. Whether a page exists in the document is
+    only known to the ingest child, which opens it. Raises `ApiError` (400 invalid_request).
+    """
+    if text is None or not text.strip():
+        return None
+    bad = ApiError(
+        400,
+        "invalid_request",
+        "The page selection is not valid. Use page numbers and ranges such as 1-3,7.",
+    )
+    if len(text) > PAGES_FIELD_MAX_CHARS:
+        raise bad
+    chosen: set[int] = set()
+    for part in text.split(","):
+        part = part.strip()
+        low, dash, high = part.partition("-")
+        if not (low.strip().isascii() and low.strip().isdigit()):
+            raise bad
+        first = int(low)
+        last = first
+        if dash:
+            if not (high.strip().isascii() and high.strip().isdigit()):
+                raise bad
+            last = int(high)
+        if first < 1 or last < first:
+            raise bad
+        if last - first >= limits.max_pdf_pages:
+            raise _too_many_pages(limits)
+        chosen.update(range(first - 1, last))
+        if len(chosen) > limits.max_pdf_pages:
+            raise _too_many_pages(limits)
+    return tuple(sorted(chosen))
+
+
+def _too_many_pages(limits: Limits) -> ApiError:
+    return ApiError(
+        400,
+        "invalid_request",
+        f"At most {limits.max_pdf_pages} pages can be processed at once. "
+        "Select fewer pages and try again.",
+    )
+
+
 def label(name: str) -> str:
     """A client file name made safe to show back in a message."""
     cleaned = "".join(char for char in name if char.isprintable())[:60]

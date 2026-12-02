@@ -36,6 +36,13 @@ async def post(client: httpx.AsyncClient, files: list[tuple[str, bytes]]) -> htt
     return await client.post("/api/jobs", content=body, headers=headers)
 
 
+async def post_pages(
+    client: httpx.AsyncClient, files: list[tuple[str, bytes]], pages: str
+) -> httpx.Response:
+    body, headers = multipart(files, fields=[("pages", pages)])
+    return await client.post("/api/jobs", content=body, headers=headers)
+
+
 def job_dirs(settings: Settings) -> list[Path]:
     return sorted(settings.data_dir.iterdir()) if settings.data_dir.exists() else []
 
@@ -478,3 +485,42 @@ async def test_error_bodies_have_one_shape(client: httpx.AsyncClient) -> None:
     assert set(response.json()) == {"detail"}
     assert set(response.json()["detail"]) == {"code", "message"}
     json.dumps(response.json())
+
+
+# --- a page selection -----------------------------------------------------------------------
+
+
+async def test_a_page_selection_trims_the_pdf_and_is_not_a_truncation(
+    client: httpx.AsyncClient, settings: Settings
+) -> None:
+    response = await post_pages(client, [("paper.pdf", make_pdf(30))], "2,20-22")
+    assert response.status_code == 202
+    job = response.json()
+    assert (job["pages"], job["pagesProcessed"], job["truncated"]) == (30, 4, False)
+    document = stored_images(settings, job["id"])[0]
+    assert pdf_page_texts(document) == ["page 2", "page 20", "page 21", "page 22"]
+
+
+@pytest.mark.parametrize("pages", ["0", "x", "3-1", "1-11"])
+async def test_a_bad_page_selection_is_refused_and_leaves_nothing(
+    client: httpx.AsyncClient, settings: Settings, pages: str
+) -> None:
+    response = await post_pages(client, [("paper.pdf", make_pdf(30))], pages)
+    assert (response.status_code, code(response)) == (400, "invalid_request")
+    assert job_dirs(settings) == []
+
+
+async def test_a_selection_past_the_end_of_the_document_is_refused(
+    client: httpx.AsyncClient, settings: Settings
+) -> None:
+    response = await post_pages(client, [("paper.pdf", make_pdf(3))], "2-4")
+    assert (response.status_code, code(response)) == (400, "invalid_request")
+    assert job_dirs(settings) == []
+
+
+async def test_a_page_selection_for_images_is_refused(
+    client: httpx.AsyncClient, settings: Settings
+) -> None:
+    response = await post_pages(client, [("a.png", make_png())], "1")
+    assert (response.status_code, code(response)) == (400, "invalid_request")
+    assert job_dirs(settings) == []

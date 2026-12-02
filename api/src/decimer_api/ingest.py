@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import errno
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
 
 import pillow_heif
@@ -89,26 +90,42 @@ def _write_failure(error: OSError, corrupt: ApiError) -> ApiError:
     return corrupt
 
 
-def ingest(uploads: list[Upload], input_dir: Path, limits: Limits) -> Ingested:
+def ingest(
+    uploads: list[Upload],
+    input_dir: Path,
+    limits: Limits,
+    pages: Sequence[int] | None = None,
+) -> Ingested:
     """Validate and store the uploads in `input_dir` (created here). Raises `ApiError`.
+
+    `pages` (0-based, sorted) picks the pages of a PDF to keep; it is refused for images.
 
     `MemoryError` is deliberately not turned into an `ApiError` here; see `run_guarded`.
     """
     kinds = classify(uploads, limits)
     input_dir.mkdir(parents=True, exist_ok=False)
     if kinds[0] is FileKind.PDF:
-        return _store_pdf(uploads[0], input_dir, limits)
+        return _store_pdf(uploads[0], input_dir, limits, pages)
+    if pages is not None:
+        raise ApiError(
+            400, "invalid_request", "Pages can only be selected in a PDF, not in images."
+        )
     return _store_images(uploads, kinds, input_dir, limits)
 
 
-def run_guarded(uploads: list[Upload], input_dir: Path, limits: Limits) -> Ingested:
+def run_guarded(
+    uploads: list[Upload],
+    input_dir: Path,
+    limits: Limits,
+    pages: Sequence[int] | None = None,
+) -> Ingested:
     """`ingest`, with Pillow's global guard set from the limits, and running out of memory
     reported as a limit instead of a crash."""
     Image.MAX_IMAGE_PIXELS = limits.max_image_pixels
     # Pillow only warns between 1x and 2x its cap, and a warning is not a refusal.
     warnings.simplefilter("error", Image.DecompressionBombWarning)
     try:
-        return ingest(uploads, input_dir, limits)
+        return ingest(uploads, input_dir, limits, pages)
     except MemoryError as error:
         raise processing_limit() from error
 
@@ -116,7 +133,9 @@ def run_guarded(uploads: list[Upload], input_dir: Path, limits: Limits) -> Inges
 # --- PDF ------------------------------------------------------------------------------------
 
 
-def _store_pdf(upload: Upload, input_dir: Path, limits: Limits) -> Ingested:
+def _store_pdf(
+    upload: Upload, input_dir: Path, limits: Limits, selection: Sequence[int] | None = None
+) -> Ingested:
     upload.data.seek(0)
     data = upload.data.read()
     corrupt = ApiError(
@@ -143,11 +162,21 @@ def _store_pdf(upload: Upload, input_dir: Path, limits: Limits) -> Ingested:
         pages = len(document)
         if pages < 1:
             raise corrupt
-        kept = min(pages, limits.max_pdf_pages)
-        # Pages beyond the cap are dropped and never inspected or rendered, so a document
+        if selection is not None:
+            if not selection or len(selection) > limits.max_pdf_pages or selection[-1] >= pages:
+                raise ApiError(
+                    400,
+                    "invalid_request",
+                    f"The page selection does not fit the document, which has {pages} pages.",
+                )
+            wanted = list(selection)
+        else:
+            wanted = list(range(min(pages, limits.max_pdf_pages)))
+        kept = len(wanted)
+        # Pages that are not kept are dropped and never inspected or rendered, so a document
         # with thousands of pages costs no more than one with ten.
         total = 0
-        for number in range(kept):
+        for number in wanted:
             width, height = document.get_page_size(number)
             if not (width > 0 and height > 0):
                 raise corrupt
@@ -165,10 +194,13 @@ def _store_pdf(upload: Upload, input_dir: Path, limits: Limits) -> Ingested:
 
         trimmed = pdfium.PdfDocument.new()
         try:
-            trimmed.import_pages(document, pages=list(range(kept)))
+            trimmed.import_pages(document, pages=wanted)
             trimmed.save(target)
         finally:
             trimmed.close()
+        if selection is not None:
+            # The client chose these pages: nothing was cut short.
+            return Ingested(pages=pages, pages_processed=kept)
         warning = JobWarning(
             code="pages_truncated",
             message=f"The document has {pages} pages. Only the first {kept} were processed.",

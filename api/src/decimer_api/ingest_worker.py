@@ -83,7 +83,14 @@ def main() -> int:
             for item, handle in zip(request["files"], files, strict=True)
         ]
         answer = json.dumps(
-            _answer(run_guarded(uploads, Path(request["input_dir"]), Limits(**request["limits"])))
+            _answer(
+                run_guarded(
+                    uploads,
+                    Path(request["input_dir"]),
+                    Limits(**request["limits"]),
+                    request.get("pages"),
+                )
+            )
         )
     except ApiError as error:
         answer = json.dumps(_error(error))

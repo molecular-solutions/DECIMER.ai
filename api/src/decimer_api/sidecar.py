@@ -156,11 +156,27 @@ class Sidecar:
             raise bad
         return announced
 
+    def _selection(self, request: dict[str, Any]) -> list[int] | None:
+        """The pages the api asked for (0-based, sorted, distinct), checked like the rest."""
+        pages = request.get("pages")
+        if pages is None:
+            return None
+        limit = self._settings.max_pdf_pages
+        if (
+            not isinstance(pages, list)
+            or not 1 <= len(pages) <= limit
+            or any(type(page) is not int or page < 0 for page in pages)
+            or pages != sorted(set(pages))
+        ):
+            raise ApiError(400, ErrorCode.INVALID_REQUEST, "the page selection is not valid")
+        return pages
+
     async def _serve_ingest(
         self, request: dict[str, Any], reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         try:
             announced = self._announced(request)
+            selection = self._selection(request)
         except ApiError as error:
             await wire.write_frame(writer, error_frame(error))
             return
@@ -174,7 +190,7 @@ class Sidecar:
             return
         folder = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="req-", dir=self._scratch))
         try:
-            await self._ingest_in(folder, announced, reader, writer)
+            await self._ingest_in(folder, announced, selection, reader, writer)
         finally:
             place.release()
             await asyncio.to_thread(shutil.rmtree, folder, True)
@@ -183,6 +199,7 @@ class Sidecar:
         self,
         folder: Path,
         announced: list[tuple[str, int]],
+        selection: list[int] | None,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
@@ -197,7 +214,10 @@ class Sidecar:
                     handle.seek(0)
                     uploads.append(Upload(name=name, data=handle))
             try:
-                ingested = await self._ingest(uploads, folder / "job")
+                if selection is None:
+                    ingested = await self._ingest(uploads, folder / "job")
+                else:
+                    ingested = await self._ingest(uploads, folder / "job", selection)
             except ApiError as error:
                 await wire.write_frame(writer, error_frame(error))
                 return

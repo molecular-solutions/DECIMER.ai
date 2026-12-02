@@ -65,7 +65,7 @@ All come from environment variables of the same name (case-insensitive); `.env.e
 | `RUNNING_JOB_TTL_SECONDS` | `1200` | Record life of a **running** job after its last `save()`. A dead worker frees its slot after this. |
 | `RESERVATION_TTL_SECONDS` | `600` | A client's slot is held from the start of its upload; a request that dies without giving it back loses it after this. |
 | `SWEEP_GRACE_SECONDS` | `900` | The sweep leaves folders younger than this alone when they have no record yet. |
-| `MAX_PDF_PAGES` | `10` | Pages kept from a PDF; more sets `truncated` and a warning. |
+| `MAX_PDF_PAGES` | `10` | Pages kept from a PDF; more sets `truncated` and a warning. Also the most pages a client may select with `pages`. The web app reads the same variable when it is built (`web/vite.config.ts`; the compose file passes it as a build arg), so rebuild the app after changing it. |
 | `MAX_STRUCTURES` | `20` | Not used by the API; the worker applies it. |
 | `MAX_UPLOAD_MB` | `100` | Total size of the files in one upload (MiB). 413 above it. |
 | `MAX_UPLOAD_FILES` | `50` | Files in one upload. |
@@ -109,7 +109,7 @@ All come from environment variables of the same name (case-insensitive); `.env.e
 
 | Method and path | Success | Errors |
 |---|---|---|
-| `POST /api/jobs` multipart, one or more `file` parts | `202` job JSON, `Location: /api/jobs/<id>` | `400` mixed PDF and images, several PDFs, too many files, corrupt or encrypted file, no file; `413` too large, too many pixels, or a file the parser could not handle within its limits (`processing_limit`); `415` not a supported type, or not multipart; `429` client has `MAX_ACTIVE_JOBS_PER_IP` active jobs; `503` queue full or service busy (`Retry-After`), Redis or enqueue down |
+| `POST /api/jobs` multipart, one or more `file` parts, and for a PDF an optional `pages` text part (1-based pages and ranges such as `1-3,7`, at most `MAX_PDF_PAGES` of them, from anywhere in the document) | `202` job JSON, `Location: /api/jobs/<id>` | `400` mixed PDF and images, several PDFs, too many files, corrupt or encrypted file, no file, a `pages` selection that is malformed, too long, outside the document or sent with images (`invalid_request`); `413` too large, too many pixels, or a file the parser could not handle within its limits (`processing_limit`); `415` not a supported type, or not multipart; `429` client has `MAX_ACTIVE_JOBS_PER_IP` active jobs; `503` queue full or service busy (`Retry-After`), Redis or enqueue down |
 | `GET /api/jobs/{id}` | `200` job JSON (`queuePosition` while queued), `Cache-Control: no-store` | `404` unknown, expired or malformed id |
 | `DELETE /api/jobs/{id}` | `204`; the job is gone at once (see "Deleting a job") | `404` unknown, expired or malformed id, or already deleted |
 | `POST /api/jobs/{id}/results/{n}/validate` JSON `{"molfile"}`, `n` the 0-based result index | `200` `{smiles, inchikey, svg, valid, name, nameTier, nameVerified}` | `404` job or result; `413` molfile too large; `422` not a molfile; `429` |

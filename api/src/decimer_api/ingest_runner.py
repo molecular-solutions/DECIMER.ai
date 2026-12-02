@@ -18,6 +18,7 @@ import os
 import shutil
 import signal
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -38,6 +39,7 @@ CHILD_ERRORS = {
     "mixed_upload": 400,
     "multiple_pdfs": 400,
     "corrupt_file": 400,
+    "invalid_request": 400,
     "encrypted_pdf": 400,
     "too_many_pixels": 413,
     "processing_limit": 413,
@@ -54,7 +56,9 @@ STDERR_LOG_BYTES = 2000
 class IngestRunner(Protocol):
     """Validate and store the uploads of one job under `job_dir/input/`."""
 
-    async def __call__(self, uploads: list[Upload], job_dir: Path) -> Ingested: ...
+    async def __call__(
+        self, uploads: list[Upload], job_dir: Path, pages: Sequence[int] | None = None
+    ) -> Ingested: ...
 
 
 class InProcessIngest:
@@ -63,10 +67,12 @@ class InProcessIngest:
     def __init__(self, limits: Limits) -> None:
         self._limits = limits
 
-    async def __call__(self, uploads: list[Upload], job_dir: Path) -> Ingested:
+    async def __call__(
+        self, uploads: list[Upload], job_dir: Path, pages: Sequence[int] | None = None
+    ) -> Ingested:
         from .ingest import run_guarded  # imported here: the API process never loads the parsers
 
-        return await asyncio.to_thread(run_guarded, uploads, job_dir / "input", self._limits)
+        return await asyncio.to_thread(run_guarded, uploads, job_dir / "input", self._limits, pages)
 
 
 class SubprocessIngest:
@@ -81,7 +87,9 @@ class SubprocessIngest:
         self._retry_after = settings.queue_retry_after_seconds
         self.last_pid: int | None = None
 
-    async def __call__(self, uploads: list[Upload], job_dir: Path) -> Ingested:
+    async def __call__(
+        self, uploads: list[Upload], job_dir: Path, pages: Sequence[int] | None = None
+    ) -> Ingested:
         classify(uploads, self._limits)  # refuse garbage without starting a process
         incoming = job_dir / "incoming"
         try:
@@ -98,6 +106,7 @@ class SubprocessIngest:
                     "max_job_pixels": self._limits.max_job_pixels,
                     "max_upload_files": self._limits.max_upload_files,
                 },
+                "pages": None if pages is None else list(pages),
                 "memory_mb": self._memory_mb,
                 "cpu_seconds": math.ceil(self._timeout) + CPU_HEADROOM_SECONDS,
                 "max_file_bytes": self._max_file_bytes,

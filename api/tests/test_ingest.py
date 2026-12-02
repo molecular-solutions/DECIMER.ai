@@ -16,7 +16,7 @@ from PIL import Image, ImageCms, features
 from decimer_api import ingest as ingest_module
 from decimer_api.errors import ApiError
 from decimer_api.ingest import ingest, run_guarded
-from decimer_api.uploads import Ingested, Limits, Upload, classify
+from decimer_api.uploads import Ingested, Limits, Upload, classify, parse_page_selection
 from tests.factories import (
     make_corrupt_pdf,
     make_encrypted_pdf,
@@ -350,3 +350,90 @@ def test_a_full_disk_is_our_problem_not_a_corrupt_file(
     monkeypatch.setattr(Image.Image, "save", full)
     error = refusal(tmp_path, ("a.png", png))
     assert (error.status, error.code) == (503, "unavailable")
+
+
+# --- a page selection -----------------------------------------------------------------------
+
+
+def run_selected(tmp_path: Path, pages: list[int], count: int = 12, **overrides: int) -> Ingested:
+    return ingest(
+        uploads(("doc.pdf", make_pdf(count))), tmp_path / "input", limits(**overrides), pages
+    )
+
+
+def test_a_selection_keeps_exactly_those_pages_in_order(tmp_path: Path) -> None:
+    result = run_selected(tmp_path, [1, 4, 10])
+    assert (result.pages, result.pages_processed) == (12, 3)
+    assert not result.truncated and result.warnings == []
+    texts = pdf_page_texts(tmp_path / "input" / "document.pdf")
+    assert texts == ["page 2", "page 5", "page 11"]
+
+
+def test_a_selection_can_reach_past_the_page_cap(tmp_path: Path) -> None:
+    result = run_selected(tmp_path, [11], count=40)
+    assert result.pages_processed == 1
+    assert pdf_page_texts(tmp_path / "input" / "document.pdf") == ["page 12"]
+
+
+def test_selecting_every_page_stores_the_original(tmp_path: Path) -> None:
+    original = make_pdf(3)
+    ingest(uploads(("a.pdf", original)), tmp_path / "input", limits(), [0, 1, 2])
+    assert (tmp_path / "input" / "document.pdf").read_bytes() == original
+
+
+@pytest.mark.parametrize("pages", [[], [12], [0, 99], list(range(11))])
+def test_a_selection_that_does_not_fit_the_document_is_refused(
+    tmp_path: Path, pages: list[int]
+) -> None:
+    with pytest.raises(ApiError) as caught:
+        run_selected(tmp_path, pages, count=12)
+    assert (caught.value.status, caught.value.code) == (400, "invalid_request")
+
+
+def test_only_the_selected_pages_count_against_the_pixel_limits(tmp_path: Path) -> None:
+    sizes = [(612.0, 792.0), (612.0, 792.0), (20000.0, 20000.0)]
+    result = ingest(
+        uploads(("a.pdf", make_pdf(page_sizes=sizes))), tmp_path / "input", limits(), [0, 1]
+    )
+    assert result.pages_processed == 2
+
+
+def test_a_selection_is_refused_for_images(tmp_path: Path) -> None:
+    with pytest.raises(ApiError) as caught:
+        ingest(uploads(("a.png", make_png())), tmp_path / "input", limits(), [0])
+    assert (caught.value.status, caught.value.code) == (400, "invalid_request")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("1", (0,)),
+        ("1-3,7", (0, 1, 2, 6)),
+        (" 3 , 1-2 ,2", (0, 1, 2)),
+        ("9-10", (8, 9)),
+    ],
+)
+def test_the_selection_text_is_read_as_sorted_distinct_zero_based_pages(
+    text: str | None, expected: tuple[int, ...] | None
+) -> None:
+    assert parse_page_selection(text, limits()) == expected
+
+
+@pytest.mark.parametrize(
+    "text", ["0", "-1", "3-1", "a", "1,,2", "1-", "-", "1.5", "١", "1-2-3", "9" * 600]
+)
+def test_a_malformed_selection_is_refused(text: str) -> None:
+    with pytest.raises(ApiError) as caught:
+        parse_page_selection(text, limits())
+    assert (caught.value.status, caught.value.code) == (400, "invalid_request")
+
+
+@pytest.mark.parametrize("text", ["1-11", "1-5,20-25", "1-1000000000"])
+def test_more_pages_than_the_cap_are_refused_without_building_them(text: str) -> None:
+    with pytest.raises(ApiError) as caught:
+        parse_page_selection(text, limits())
+    assert caught.value.code == "invalid_request"
+    assert "At most 10 pages" in caught.value.message
