@@ -28,14 +28,23 @@ const hasName = (error: unknown, name: string) =>
   typeof error === 'object' && error !== null && (error as { name?: unknown }).name === name;
 
 export async function openPdfPreview(file: Blob): Promise<PdfPreview> {
-  const [pdfjs, { default: workerSrc }] = await Promise.all([
+  // The worker is bundled as a plain .js file (`?worker`), not served as pdf.js's own .mjs: a server that does not map
+  // .mjs to a JavaScript type makes the browser refuse a module worker, and the preview would never open.
+  const [pdfjs, { default: PdfWorker }] = await Promise.all([
     import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?worker'),
   ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  // One worker for this document, let go of with it.
+  const thread = new PdfWorker();
+  const worker = pdfjs.PDFWorker.create({ port: thread });
+  const release = () => {
+    worker.destroy();
+    thread.terminate();
+  };
 
   const task = pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
+    worker,
     isEvalSupported: false,
     // No network from the worker: the page's policy allows its own origin only, and the preview is only a sketch.
     useWorkerFetch: false,
@@ -45,6 +54,9 @@ export async function openPdfPreview(file: Blob): Promise<PdfPreview> {
     document = await task.promise;
   } catch (error) {
     void task.destroy();
+    release();
+    // The screen says only that the pages cannot be shown; the reason is for whoever opens the console.
+    console.warn('The PDF preview could not open the document:', error);
     throw new PdfPreviewError(hasName(error, 'PasswordException') ? 'password' : 'damaged');
   }
 
@@ -79,6 +91,7 @@ export async function openPdfPreview(file: Blob): Promise<PdfPreview> {
     },
     destroy() {
       void task.destroy();
+      release();
     },
   };
 }
